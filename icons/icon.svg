@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7ad9ff"/>
+      <stop offset=".42" stop-color="#1f8bff"/>
+      <stop offset="1" stop-color="#5a3dff"/>
+    </linearGradient>
+    <radialGradient id="glowPink" cx=".85" cy=".9" r=".7">
+      <stop offset="0" stop-color="#ff5fd0" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#ff5fd0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx=".12" cy=".08" r=".6">
+      <stop offset="0" stop-color="#b8fbff" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#b8fbff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".95"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".55"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".12"/>
+    </linearGradient>
+    <linearGradient id="glyph" gradientUnits="userSpaceOnUse" x1="0" y1="340" x2="0" y2="690">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#e6f1ff"/>
+    </linearGradient>
+    <clipPath id="shape"><rect x="64" y="64" width="896" height="896" rx="212"/></clipPath>
+    <clipPath id="disc"><circle cx="512" cy="512" r="292"/></clipPath>
+    <filter id="plateShadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="26" stdDeviation="30" flood-color="#10128a" flood-opacity=".45"/>
+    </filter>
+    <filter id="glyphShadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0b1a8f" flood-opacity=".4"/>
+    </filter>
+    <filter id="soft" x="-40%" y="-60%" width="180%" height="220%"><feGaussianBlur stdDeviation="14"/></filter>
+  </defs>
+
+  <!-- основа -->
+  <g clip-path="url(#shape)">
+    <rect x="64" y="64" width="896" height="896" fill="url(#bg)"/>
+    <rect x="64" y="64" width="896" height="896" fill="url(#glowPink)"/>
+    <rect x="64" y="64" width="896" height="896" fill="url(#glowCyan)"/>
+    <ellipse cx="512" cy="120" rx="560" ry="330" fill="url(#gloss)"/>
+  </g>
+  <rect x="70" y="70" width="884" height="884" rx="206" fill="none" stroke="url(#rim)" stroke-width="12"/>
+
+  <!-- скляна лінза -->
+  <g id="lens">
+    <circle cx="512" cy="512" r="292" fill="url(#plate)" filter="url(#plateShadow)"/>
+    <g clip-path="url(#disc)">
+      <ellipse cx="512" cy="300" rx="250" ry="130" fill="#fff" opacity=".4" filter="url(#soft)"/>
+      <ellipse cx="560" cy="800" rx="210" ry="70" fill="#ffd0f4" opacity=".4" filter="url(#soft)"/>
+    </g>
+    <circle cx="512" cy="512" r="286" fill="none" stroke="url(#rim)" stroke-width="12"/>
+  </g>
+
+  <!-- стрілка завантаження -->
+  <g id="arrow" transform="translate(512 512) scale(1) translate(-512 -512)"
+     fill="none" stroke="url(#glyph)" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"
+     filter="url(#glyphShadow)">
+    <path d="M512 356V586"/>
+    <path d="M412 494 512 594 612 494"/>
+    <path d="M396 676H628"/>
+  </g>
+</svg>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Video Grabber</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+  <h1 id="title"></h1>
+  <div id="status" data-i18n="readingPlaylist"></div>
+  <div id="variants"></div>
+  <div class="bar" id="barWrap" hidden><div id="bar"></div></div>
+  <div class="warn" id="warn" hidden></div>
+  <div class="row"><button id="cancel" data-i18n="cancel" hidden></button></div>
+  <script src="i18n.js"></script>
+  <script src="hls.js"></script>
+  <script src="mux.min.js"></script>
+  <script src="mp4.js"></script>
+  <script src="downloader.js"></script>
+</body>
+</html>

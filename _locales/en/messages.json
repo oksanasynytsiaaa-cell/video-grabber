@@ -1,0 +1,5 @@
+{
+  "extDescription": {
+    "message": "Finds videos on the page (mp4, webm, HLS streams) and downloads them in the quality you pick."
+  }
+}
