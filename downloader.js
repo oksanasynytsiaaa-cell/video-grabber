@@ -301,6 +301,69 @@ async function finish(msg, file, note) {
   }
 }
 
+// Цілий файл з прогресом. from/to — частка загального прогресу (у відсотках).
+async function fetchWhole(url, from, to, label) {
+  const r = await fetch(url, { signal: abort.signal });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const total = parseInt(r.headers.get('content-length') || '0', 10);
+  const reader = r.body.getReader();
+  const chunks = [];
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); bytes += value.length;
+    const pct = from + (total ? (bytes / total) * (to - from) : 0);
+    $('bar').style.width = pct.toFixed(1) + '%';
+    statusEl.textContent = `${label} ${fmtSize(bytes)}` + (total ? ' / ' + fmtSize(total) : '');
+    report({ pct, bytes });
+  }
+  const out = new Uint8Array(bytes);
+  let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
+}
+
+// Фрагментований MP4 цілим файлом: «зміст» (ftyp+moov) і далі самі дані.
+function splitFmp4(b) {
+  let o = 0;
+  while (o + 8 <= b.length) {
+    const size = b[o] * 16777216 + (b[o + 1] << 16) + (b[o + 2] << 8) + b[o + 3];
+    const type = String.fromCharCode(b[o + 4], b[o + 5], b[o + 6], b[o + 7]);
+    if (size < 8) break;
+    o += size;
+    if (type === 'moov') return { init: b.slice(0, o), parts: [new Blob([b.slice(o)])] };
+  }
+  throw new Error('no moov');
+}
+
+// Окремі доріжки картинки й звуку (Facebook): качаємо обидві й склеюємо в один MP4.
+async function runPair(videoUrl, audioUrl) {
+  $('barWrap').hidden = false;
+  $('cancel').hidden = false;
+  const v = await fetchWhole(videoUrl, 0, audioUrl ? 80 : 95, t('videoPart'));
+  const a = audioUrl ? await fetchWhole(audioUrl, 80, 95, t('audioPart')) : null;
+  let blob = null;
+  try {
+    statusEl.textContent = t('converting');
+    const inputs = [splitFmp4(v)];
+    if (a) inputs.push(splitFmp4(a));
+    blob = await MP4.flatten(inputs);
+  } catch (e) {
+    if (cancelled) throw e;
+    console.warn('mp4 build failed, saving as is', e);
+  }
+  if (blob) {
+    statusEl.textContent = t('saving');
+    const f = await saveKeeping(blob, `${baseName}.mp4`);
+    return finish(t('doneOne', { f }), f, '');
+  }
+  const vf = await saveKeeping(new Blob([v], { type: 'video/mp4' }), `${baseName}.mp4`);
+  if (!a) return finish(t('doneOne', { f: vf }), vf, '');
+  const af = await saveKeeping(new Blob([a], { type: 'audio/mp4' }), `${baseName} (audio).m4a`);
+  warn(t('mergeHint', { v: vf, a: af }));
+  return finish(t('doneTwo', { v: vf, a: af }), vf, 'two');
+}
+
 // Звичайний файл (mp4/mp3…): качаємо сюди лише тоді, коли треба покласти його у вибрану папку.
 async function runDirect() {
   const ext = params.get('ext') || 'mp4';
@@ -335,6 +398,7 @@ async function runDirect() {
     await setup();
 
     if (params.get('kind') === 'direct') return await runDirect();
+    if (params.get('pair')) return await runPair(params.get('pair'), params.get('audio') || '');
 
     const preset = params.get('variant');
     if (preset) {

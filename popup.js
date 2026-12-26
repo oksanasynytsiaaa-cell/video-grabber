@@ -300,6 +300,11 @@ function render(allItems, jobs, tab, play) {
         // плейлист не прочитався з меню — на сторінці завантаження буде видно причину
         b.disabled = !hlsInfo.has(item.url);
         b.onclick = () => openDownloader(item, name);
+      } else if (item.kind === 'pair') {
+        // окремі доріжки картинки й звуку (Facebook) — качаємо обидві й склеюємо в один MP4
+        const label = item.label || 'MP4';
+        if (busy(item, label)) { b.disabled = true; b.textContent = t('busy'); }
+        b.onclick = (e) => { b.disabled = true; startJob(item, name, label, { pair: item.url, ...(item.audio ? { audio: item.audio } : {}) }, e.altKey); };
       } else {
         const label = item.ext.toUpperCase();
         if (busy(item, label)) { b.disabled = true; b.textContent = t('busy'); }

@@ -40,6 +40,7 @@ Download the new archive from the same link, replace the contents of the folder 
 - Videos delivered in pieces (HLS) are joined into one MP4 without quality loss; separate video and audio tracks are merged into one file.
 - Regular MP4, WebM, MP3 and other files.
 - Pinterest: takes exactly the open pin or carousel slide.
+- Instagram (Reels, posts, feed) and Facebook (Reels, videos): takes the video that is playing, as one MP4 with sound. Instagram needs you to be logged in.
 - Takes the file name from the video itself or the player service (Loom, Vimeo, Wistia), otherwise from the heading next to the player.
 - Several downloads at once, cancelling, and saving again if the save window was closed.
 

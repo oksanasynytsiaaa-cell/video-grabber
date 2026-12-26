@@ -274,6 +274,162 @@
     const aliases = [...new Set(list.map((v) => (HEX32.exec(v.url) || [])[1]).filter(Boolean))];
     chrome.runtime.sendMessage({ type: 'foundMain', pageUrl: href, name, aliases, item }).catch(() => {});
   }
+  // ---- Instagram: відкрите відео беремо з даних самого Instagram (цілий MP4 зі звуком) ----
+  // У мережі Instagram віддає лише шматки (окремо картинку й звук), тому їх ми не показуємо.
+  const IG_ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const igCache = new Map();
+  let igSent = '';
+  function bigPlayingVideo() {
+    return [...document.querySelectorAll('video')]
+      .map((v) => ({ v, r: v.getBoundingClientRect() }))
+      .filter((x) => x.r.width >= 200 && x.r.height >= 150 && x.r.bottom > 0 && x.r.top < innerHeight && x.r.right > 0 && x.r.left < innerWidth)
+      .sort((a, b) => (a.v.paused - b.v.paused) || (b.r.width * b.r.height - a.r.width * a.r.height))[0]?.v || null;
+  }
+  function igCode(v) {
+    const m = location.pathname.match(/^\/(?:[^/]+\/)?(?:reels?|p|tv)\/([A-Za-z0-9_-]{5,})/);
+    if (m) return m[1];
+    // стрічка: шукаємо посилання на допис поруч із плеєром
+    for (let el = v, i = 0; el && i < 25; el = el.parentElement, i++) {
+      const a = el.querySelector?.('a[href*="/p/"], a[href*="/reel/"]');
+      const mm = a && a.getAttribute('href').match(/\/(?:p|reel)\/([A-Za-z0-9_-]{5,})/);
+      if (mm) return mm[1];
+    }
+    return '';
+  }
+  async function igMedia(code) {
+    if (igCache.has(code)) return igCache.get(code);
+    igCache.set(code, null); // поки вантажиться — не питаємо вдруге
+    let id = 0n;
+    for (const c of code) id = id * 64n + BigInt(IG_ABC.indexOf(c));
+    try {
+      const r = await fetch(`/api/v1/media/${id}/info/`, { headers: { 'X-IG-App-ID': '936619743392459' }, credentials: 'include' });
+      const it = r.ok ? (await r.json())?.items?.[0] : null;
+      igCache.set(code, it || false);
+      return it || false;
+    } catch { igCache.delete(code); return null; }
+  }
+  async function instagram() {
+    const v = bigPlayingVideo();
+    if (!v || !(v.duration > 0)) return;
+    const code = igCode(v);
+    if (!code) return;
+    const it = await igMedia(code);
+    if (!it) return;
+    const near = (d) => Math.abs((d || 0) - v.duration) < 0.7;
+    let media = null;
+    if (it.carousel_media?.length) {
+      const hits = it.carousel_media.filter((c) => c.video_versions?.length && near(c.video_duration));
+      if (hits.length === 1) media = hits[0];
+    } else if (it.video_versions?.length && near(it.video_duration)) media = it;
+    if (!media) return; // грає не це відео (ще не перегорнулось) — не вгадуємо
+    const best = [...media.video_versions].sort((a, b) => (b.width * b.height) - (a.width * a.height))[0];
+    const key = location.href + '|' + best.url;
+    if (key === igSent) return;
+    igSent = key;
+    const cap = (it.caption?.text || '').split('\n').map((x) => x.trim()).find(Boolean) || '';
+    const name = (cap ? cap.slice(0, 90) : '') || `${it.user?.username || 'instagram'} — Instagram`;
+    chrome.runtime.sendMessage({ type: 'foundMain', pageUrl: location.href, name, aliases: [], item: { url: best.url, kind: 'direct', ext: 'mp4' } }).catch(() => {});
+  }
+  if (window.top === window && /(^|\.)instagram\.com$/i.test(location.hostname)) {
+    setInterval(() => { instagram().catch(() => {}); }, 1000);
+  }
+  // ---- Facebook: цілий MP4 відкритого відео беремо з даних сторінки (за номером відео) ----
+  const fbCache = new Map();
+  let fbSent = '';
+  function fbVideoId(v) {
+    const m = location.href.match(/\/(?:videos|reel|reels)\/(?:[^/?#]+\/)?(\d{6,})|[?&]v=(\d{6,})/);
+    if (m) return m[1] || m[2];
+    for (let el = v, i = 0; el && i < 25; el = el.parentElement, i++) {
+      const a = el.querySelector?.('a[href*="/videos/"], a[href*="/reel/"], a[href*="watch/?v="], a[href*="video.php?v="]');
+      const mm = a && a.getAttribute('href').match(/\/(?:videos|reel)\/(?:[^/?#]+\/)?(\d{6,})|[?&]v=(\d{6,})/);
+      if (mm) return mm[1] || mm[2];
+    }
+    return '';
+  }
+  function fbFind(text, id) {
+    const res = {};
+    const re = /"browser_native_(hd|sd)_url":"((?:[^"\\]|\\.)*)"/g;
+    let m;
+    while ((m = re.exec(text))) {
+      const around = text.slice(Math.max(0, m.index - 5000), m.index + 800);
+      if (!around.includes(`"id":"${id}"`)) continue;
+      try { res[m[1]] = res[m[1]] || JSON.parse('"' + m[2] + '"'); } catch {}
+    }
+    return res.hd || res.sd || '';
+  }
+  const fbTitle = (t) => (t || '').replace(/^\(\d+\)\s*/, '').replace(/\s*\|\s*Facebook\s*$/i, '').trim();
+  // Без цілого MP4 (так буває, коли ви увійшли в акаунт) Facebook дає окремі доріжки:
+  // картинку й звук. Беремо найкращу доріжку картинки і звук — розширення склеїть їх в один MP4.
+  function fbDash(text, id) {
+    let i = 0;
+    while ((i = text.indexOf('"all_video_dash_prefetch_representations"', i)) >= 0) {
+      const j = text.indexOf('[', i);
+      let depth = 0, k = j;
+      for (; k < text.length; k++) { const c = text[k]; if (c === '[') depth++; else if (c === ']' && !--depth) break; }
+      i = k;
+      let list;
+      try { list = JSON.parse(text.slice(j, k + 1)); } catch { continue; }
+      for (const o of list) {
+        if (String(o.video_id) !== id) continue;
+        const reps = (o.representations || []).filter((r) => r.base_url);
+        const video = reps.filter((r) => /^video/.test(r.mime_type)).sort((x, y) => y.bandwidth - x.bandwidth)[0];
+        const audio = reps.filter((r) => /^audio/.test(r.mime_type)).sort((x, y) => y.bandwidth - x.bandwidth)[0];
+        if (video) return { video: video.base_url, audio: audio?.base_url || '', h: Math.min(video.width || 0, video.height || 0) || video.height || 0 };
+      }
+    }
+    return null;
+  }
+  async function fbMedia(id) {
+    if (fbCache.has(id)) return fbCache.get(id);
+    fbCache.set(id, null);
+    const look = (text) => ({ url: fbFind(text, id), dash: fbDash(text, id) });
+    // 1) дані, що вже є на сторінці
+    let found = look([...document.scripts].map((x) => x.textContent).join('\n'));
+    let title = fbTitle(document.title);
+    // 2) інакше — сторінка цього відео (Facebook віддає дані лише на запит як від браузера)
+    if (!found.url && !found.dash) {
+      const paths = /\/reels?\//.test(location.pathname) ? [`/reel/${id}`, `/watch/?v=${id}`] : [`/watch/?v=${id}`, `/reel/${id}`];
+      for (const path of paths) {
+        try {
+          const r = await fetch(path, { credentials: 'include', headers: { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' } });
+          const t = r.ok ? await r.text() : '';
+          found = look(t);
+          if (found.url || found.dash) { title = fbTitle((t.match(/<title[^>]*>([^<]*)<\/title>/) || [])[1]); break; }
+        } catch {}
+      }
+    }
+    if (!found.url && !found.dash) { fbCache.set(id, false); return false; }
+    const out = { ...found, title: /^facebook$/i.test(title) ? '' : title };
+    fbCache.set(id, out);
+    return out;
+  }
+  // Підпис під відео (Reels): перший рядок тексту біля плеєра
+  function fbCaption(v) {
+    for (let el = v, i = 0; el && i < 12; el = el.parentElement, i++) {
+      const t = [...(el.querySelectorAll?.('[dir="auto"]') || [])].filter((x) => !x.closest('a')).map((x) => (x.innerText || '').trim()).find((x) => x.length > 15 && !/^\d/.test(x));
+      if (t) return t.split('\n')[0];
+    }
+    return '';
+  }
+  async function facebook() {
+    const v = bigPlayingVideo();
+    if (!v || !(v.duration > 0)) return;
+    const id = fbVideoId(v);
+    if (!id) return;
+    const d = await fbMedia(id);
+    if (!d) return;
+    const item = d.url
+      ? { url: d.url, kind: 'direct', ext: 'mp4' }
+      : { url: d.dash.video, audio: d.dash.audio, kind: 'pair', ext: 'mp4', label: d.dash.h ? d.dash.h + 'p' : 'MP4' };
+    const key = location.href + '|' + item.url;
+    if (key === fbSent) return;
+    fbSent = key;
+    const name = (d.title || fbCaption(v) || '').slice(0, 90) || `Facebook video ${id}`;
+    chrome.runtime.sendMessage({ type: 'foundMain', pageUrl: location.href, name, aliases: [], item }).catch(() => {});
+  }
+  if (window.top === window && /(^|\.)facebook\.com$/i.test(location.hostname)) {
+    setInterval(() => { facebook().catch(() => {}); }, 1000);
+  }
   if (window.top === window && /(^|\.)pinterest\.[a-z.]+$/i.test(location.hostname)) {
     pinterest();
     setInterval(pinterest, 1000); // Pinterest переходить між пінами без перезавантаження сторінки

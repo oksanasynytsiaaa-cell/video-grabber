@@ -11,6 +11,8 @@ const FILE_EXT_RE = /\.(mp4|webm|m4v|mov|mkv|flv|avi|ogv|mp3|m4a|aac|ogg|opus|wa
 const MIN_DIRECT_SIZE = 50 * 1024;
 // YouTube віддає розрізані шматки та використовує DRM/ToS-обмеження — не чіпаємо.
 const IGNORED_HOSTS = /(^|\.)(googlevideo\.com|youtube\.com)$/;
+// Службові файли самих Facebook/Instagram (звуки сповіщень, ресурси інтерфейсу) — це не відео.
+const STATIC_HOSTS = /^static\.(xx\.fbcdn\.net|cdninstagram\.com)$/;
 
 function classify(url, contentType = '') {
   const ct = contentType.toLowerCase().split(';')[0].trim();
@@ -25,6 +27,18 @@ function classify(url, contentType = '') {
     return { kind: 'direct', ext: m[1] };
   }
   return null;
+}
+
+// Instagram і Facebook (сервери fbcdn) віддають відео шматками: окремо картинку й звук,
+// діапазонами байтів. Самі по собі ці шматки непридатні, тож їх не показуємо.
+function isFbDashPiece(url, host) {
+  if (!/(^|\.)fbcdn\.net$/.test(host)) return false;
+  try {
+    const u = new URL(url);
+    if (u.searchParams.has('bytestart') || u.searchParams.has('byteend')) return true;
+    const tag = (JSON.parse(atob(decodeURIComponent(u.searchParams.get('efg') || ''))).vencode_tag || '').toLowerCase();
+    return /dash/.test(tag) && !/progressive/.test(tag);
+  } catch { return false; }
 }
 
 function dedupeKey(url) {
@@ -207,7 +221,8 @@ chrome.webRequest.onHeadersReceived.addListener(
     if (d.initiator && d.initiator.startsWith('chrome-extension://')) return; // власні запити розширення
     let host;
     try { host = new URL(d.url).hostname; } catch { return; }
-    if (IGNORED_HOSTS.test(host)) return;
+    if (IGNORED_HOSTS.test(host) || STATIC_HOSTS.test(host)) return;
+    if (isFbDashPiece(d.url, host)) return;
 
     const ct = headerValue(d.responseHeaders, 'content-type');
     const cls = classify(d.url, ct);
@@ -295,7 +310,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   for (const url of msg.urls || []) {
     let host;
     try { host = new URL(url).hostname; } catch { continue; }
-    if (IGNORED_HOSTS.test(host)) continue;
+    if (IGNORED_HOSTS.test(host) || STATIC_HOSTS.test(host) || isFbDashPiece(url, host)) continue;
     const cls = classify(url) || { kind: 'direct', ext: 'mp4' };
     addItem(tabId, {
       url, kind: cls.kind, ext: cls.ext, contentType: '', size: 0, origin: /^https?:/.test(sender.origin || '') ? sender.origin : '', frameId: sender.frameId || 0,
