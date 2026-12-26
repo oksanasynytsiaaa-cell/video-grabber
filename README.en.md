@@ -2,13 +2,15 @@
 
 **English** · [Українською](README.md)
 
-A browser extension for Dia (and Chrome, Arc, Brave, Edge) on Mac that finds the video on a page and saves it as a regular MP4.
+A browser extension for Chrome-based browsers (Dia, Chrome, Arc, Brave, Edge, Vivaldi, Opera) on Mac and Windows that finds the video on a page and saves it as a regular MP4.
+
+**Tested:** Dia, Chrome and Vivaldi on Mac. It should work the same on Windows and in other browsers, but that hasn't been tested yet — if you try it, please let me know.
 
 ## Install
 
 1. **[Download Video-Grabber.zip](https://github.com/oksanasynytsiaaa-cell/video-grabber/releases/latest/download/Video-Grabber.zip)** — the file downloads right away.
-2. Double-click the archive and move the **Video Grabber** folder somewhere permanent, for example to Documents. Don't delete or move this folder later: without it the extension disappears from your browser.
-3. Open your browser's extensions page: `dia://extensions`, `chrome://extensions`, `arc://extensions`, `brave://extensions` or `edge://extensions`.
+2. Unzip the archive (on Mac, double-click it; on Windows, right-click → Extract All) and move the **Video Grabber** folder somewhere permanent, for example to Documents. Don't delete or move this folder later: without it the extension disappears from your browser.
+3. Open your browser's extensions page: `dia://extensions`, `chrome://extensions`, `arc://extensions`, `brave://extensions`, `edge://extensions`, `vivaldi://extensions` or `opera://extensions`.
 4. Turn on **Developer mode** (top right in most browsers, on the left in Edge).
 5. Click **Load unpacked** and choose the **Video Grabber** folder.
 6. Pin the Video Grabber icon to the browser toolbar.
@@ -26,7 +28,7 @@ Download the new archive from the same link, replace the contents of the folder 
 1. Open a page with a video. Pressing Play isn't required, but with it the extension knows exactly which video you're watching.
 2. Click the Video Grabber icon. The video in the player comes first; other videos on the page are collapsed under "Other videos on the page".
 3. Click the quality you want. Progress shows in the menu and on the extension icon.
-4. When the file is saved, the folder icon shows it in Finder.
+4. When the file is saved, the folder icon shows it in Finder (Mac) or File Explorer (Windows).
 
 ## Settings (gear icon)
 
