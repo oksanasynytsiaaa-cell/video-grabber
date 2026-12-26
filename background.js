@@ -1,3 +1,5 @@
+// Обрізає текст, не розриваючи емодзі навпіл
+const cut = (s, n) => Array.from(s || '').slice(0, n).join('');
 // Service worker: перехоплює мережеві відповіді, визначає медіа та зберігає список по вкладках.
 
 const EXT_BY_CT = {
@@ -86,7 +88,7 @@ function dispositionName(value) {
   name = name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_+]+/g, ' ').trim();
   if (name.length < 3 || /^[0-9a-f-]{12,}$/i.test(name) || !/\p{L}{2}/u.test(name)) return '';
   if (/^(video|download|file|source|original|master|index|low|medium|high|output|untitled|playlist)\d*$/i.test(name)) return '';
-  return name.slice(0, 160);
+  return cut(name, 160);
 }
 
 // Loom, Vimeo та Wistia самі повідомляють назву відео за його адресою.
@@ -108,7 +110,7 @@ async function serviceTitle(urls) {
       const r = await fetch(api, { credentials: 'omit' });
       if (!r.ok) continue;
       const title = String((await r.json()).title || '').replace(/\s+/g, ' ').trim();
-      if (title.length >= 3) return title.slice(0, 160);
+      if (title.length >= 3) return cut(title, 160);
     } catch {}
   }
   return '';

@@ -2,6 +2,7 @@
 // Джерела: теги <video>/<audio>, плеєри Mux, посилання, вбудовані скрипти/JSON
 // сторінки та список уже завантажених сторінкою ресурсів.
 (() => {
+  const cut = (s, n) => Array.from(s || '').slice(0, n).join(''); // не розриває емодзі
   const MEDIA_EXT = /\.(m3u8|mpd|mp4|webm|m4v|mov|mp3|m4a)$/i;
   const URL_RE = /https?:(?:\\?\/){2}[^\s"'<>`()\[\]{}|^]+/g;
   const HINT_RE = /\.(m3u8|mpd|mp4|webm|m4v|mov|mp3|m4a)\b/i;
@@ -212,7 +213,7 @@
   const pinName = (d) => {
     const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
     return [d?.title, d?.grid_title, d?.closeup_unified_title, d?.seo_title].map(clean).find((s) => s.length >= 2)
-      || clean(d?.description).slice(0, 100);
+      || cut(clean(d?.description), 100);
   };
   // Запасний шлях: даних піна немає або слайд не знайшовся — позначаємо головним
   // те з уже знайдених відео, чия адреса містить «відбиток» з обкладинки плеєра.
@@ -327,7 +328,7 @@
     if (key === igSent) return;
     igSent = key;
     const cap = (it.caption?.text || '').split('\n').map((x) => x.trim()).find(Boolean) || '';
-    const name = (cap ? cap.slice(0, 90) : '') || `${it.user?.username || 'instagram'} — Instagram`;
+    const name = (cap ? cut(cap, 90) : '') || `${it.user?.username || 'instagram'} — Instagram`;
     chrome.runtime.sendMessage({ type: 'foundMain', pageUrl: location.href, name, aliases: [], item: { url: best.url, kind: 'direct', ext: 'mp4' } }).catch(() => {});
   }
   if (window.top === window && /(^|\.)instagram\.com$/i.test(location.hostname)) {
@@ -424,7 +425,7 @@
     const key = location.href + '|' + item.url;
     if (key === fbSent) return;
     fbSent = key;
-    const name = (d.title || fbCaption(v) || '').slice(0, 90) || `Facebook video ${id}`;
+    const name = cut(d.title || fbCaption(v) || '', 90) || `Facebook video ${id}`;
     chrome.runtime.sendMessage({ type: 'foundMain', pageUrl: location.href, name, aliases: [], item }).catch(() => {});
   }
   if (window.top === window && /(^|\.)facebook\.com$/i.test(location.hostname)) {

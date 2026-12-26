@@ -1,3 +1,5 @@
+// Обрізає текст, не розриваючи емодзі навпіл
+const cut = (s, n) => Array.from(s || '').slice(0, n).join('');
 const list = document.getElementById('list');
 const empty = document.getElementById('empty');
 
@@ -10,7 +12,7 @@ const FOLDER_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none"
 const CHECK_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
 
 function sanitize(name) {
-  return (name || 'video').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 120) || 'video';
+  return cut((name || 'video').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/\s+/g, ' ').trim(), 120) || 'video';
 }
 // у назві файлу двокрапка заборонена: «4:34» → «4-34»
 const fileBase = (name) => sanitize(String(name || '').replace(/(\d):(\d)/g, '$1-$2'));
