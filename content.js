@@ -12,6 +12,24 @@
   const scannedScripts = new WeakSet();
   let perfIndex = 0;
   let timer;
+  // Після оновлення розширення старий код лишається на вже відкритих сторінках і втрачає зв'язок
+  // з розширенням. Тоді тихо зупиняємо все, замість помилки «Extension context invalidated».
+  const loops = [];
+  let observer = null, dead = false;
+  const alive = () => { try { return !!chrome.runtime?.id; } catch { return false; } };
+  function shutdown() {
+    if (dead) return;
+    dead = true;
+    loops.forEach(clearInterval);
+    clearTimeout(timer);
+    observer?.disconnect();
+  }
+  function send(msg) {
+    if (dead) return;
+    if (!alive()) return shutdown();
+    try { chrome.runtime.sendMessage(msg).catch(() => { if (!alive()) shutdown(); }); } catch { shutdown(); }
+  }
+  const loop = (fn, ms) => loops.push(setInterval(() => { if (!alive()) return shutdown(); fn(); }, ms));
 
   const isMedia = (u) => { try { return MEDIA_EXT.test(new URL(u).pathname); } catch { return false; } };
   // URL у JSON бувають екрановані: https:\/\/…  &  &amp;
@@ -75,7 +93,7 @@
 
     const fresh = [...urls].filter((u) => !sent.has(u)).slice(0, Math.max(0, MAX_PER_FRAME - sent.size));
     fresh.forEach((u) => sent.add(u));
-    if (fresh.length) chrome.runtime.sendMessage({ type: 'found', urls: fresh }).catch(() => {});
+    if (fresh.length) send({ type: 'found', urls: fresh });
   }
 
   // ---- назва відео ----
@@ -223,7 +241,7 @@
     const key = href + '|#' + p.hash;
     if (key === pinSent) return;
     pinSent = key;
-    chrome.runtime.sendMessage({ type: 'markMain', pageUrl: href, hash: p.hash, name: d ? pinName(d) : '' }).catch(() => {});
+    send({ type: 'markMain', pageUrl: href, hash: p.hash, name: d ? pinName(d) : '' });
   }
   async function pinterest() {
     const m = /\/pin\/(?:[\w-]+--)?(\d+)/.exec(location.pathname);
@@ -273,7 +291,7 @@
     pinSent = sentKey;
     const name = pinName(d);
     const aliases = [...new Set(list.map((v) => (HEX32.exec(v.url) || [])[1]).filter(Boolean))];
-    chrome.runtime.sendMessage({ type: 'foundMain', pageUrl: href, name, aliases, item }).catch(() => {});
+    send({ type: 'foundMain', pageUrl: href, name, aliases, item });
   }
   // ---- Instagram: відкрите відео беремо з даних самого Instagram (цілий MP4 зі звуком) ----
   // У мережі Instagram віддає лише шматки (окремо картинку й звук), тому їх ми не показуємо.
@@ -329,10 +347,10 @@
     igSent = key;
     const cap = (it.caption?.text || '').split('\n').map((x) => x.trim()).find(Boolean) || '';
     const name = (cap ? cut(cap, 90) : '') || `${it.user?.username || 'instagram'} — Instagram`;
-    chrome.runtime.sendMessage({ type: 'foundMain', pageUrl: location.href, name, aliases: [], item: { url: best.url, kind: 'direct', ext: 'mp4' } }).catch(() => {});
+    send({ type: 'foundMain', pageUrl: location.href, name, aliases: [], item: { url: best.url, kind: 'direct', ext: 'mp4' } });
   }
   if (window.top === window && /(^|\.)instagram\.com$/i.test(location.hostname)) {
-    setInterval(() => { instagram().catch(() => {}); }, 1000);
+    loop(() => { instagram().catch(() => {}); }, 1000);
   }
   // ---- Facebook: цілий MP4 відкритого відео беремо з даних сторінки (за номером відео) ----
   const fbCache = new Map();
@@ -426,14 +444,14 @@
     if (key === fbSent) return;
     fbSent = key;
     const name = cut(d.title || fbCaption(v) || '', 90) || `Facebook video ${id}`;
-    chrome.runtime.sendMessage({ type: 'foundMain', pageUrl: location.href, name, aliases: [], item }).catch(() => {});
+    send({ type: 'foundMain', pageUrl: location.href, name, aliases: [], item });
   }
   if (window.top === window && /(^|\.)facebook\.com$/i.test(location.hostname)) {
-    setInterval(() => { facebook().catch(() => {}); }, 1000);
+    loop(() => { facebook().catch(() => {}); }, 1000);
   }
   if (window.top === window && /(^|\.)pinterest\.[a-z.]+$/i.test(location.hostname)) {
     pinterest();
-    setInterval(pinterest, 1000); // Pinterest переходить між пінами без перезавантаження сторінки
+    loop(pinterest, 1000); // Pinterest переходить між пінами без перезавантаження сторінки
   }
   {
     // Будь-який інший сайт: яке відео зараз відкрите — найбільше видиме, а з однакових — те, що грає.
@@ -453,14 +471,15 @@
       const k = [src, hash, dur, location.href].join('|');
       if (k === playSent) return;
       playSent = k;
-      chrome.runtime.sendMessage({ type: 'playing', src, hash, dur, area, playing: !v.paused }).catch(() => {});
+      send({ type: 'playing', src, hash, dur, area, playing: !v.paused });
     };
-    setInterval(watchPlayer, 1000);
+    loop(watchPlayer, 1000);
   }
 
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(collect, 700); };
+  const schedule = () => { if (dead) return; if (!alive()) return shutdown(); clearTimeout(timer); timer = setTimeout(collect, 700); };
   collect();
-  new MutationObserver(schedule).observe(document.documentElement, {
+  observer = new MutationObserver(schedule);
+  observer.observe(document.documentElement, {
     childList: true, subtree: true, attributes: true,
     attributeFilter: ['src', 'href', 'playback-id', 'data-src']
   });
